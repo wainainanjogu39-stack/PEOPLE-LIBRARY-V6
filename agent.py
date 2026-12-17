@@ -31,12 +31,12 @@ def make_router(db, one, many, ai, admin, user, fail, limit, E):
         subs = list(TOPICS); i = int(getst(c, "cursor", "0")); sub = subs[i % len(subs)]; page = int(getst(c, "page_" + sub, "1"))
         setst(c, "cursor", i + 1); added = 0
         hdrs = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "Accept": "application/json"}
-        resp = httpx.get("https://gutendex.com/books", params={"topic": TOPICS[sub], "copyright": "false", "languages": "en", "sort": "popular", "page": page}, headers=hdrs, timeout=20, follow_redirects=True)
+        resp = httpx.get("https://gutendex.com/books", params={"topic": TOPICS[sub], "copyright": "false", "languages": "en", "sort": "popular", "page": page}, headers=hdrs, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}, timeout=20, follow_redirects=True)
         books = []
         if resp.status_code == 200:
             books = resp.json().get("results", [])
         elif resp.status_code == 403:
-            fb = httpx.get("https://gutenberg.org", params={"query": f"{TOPICS[sub]} l.en"}, headers=hdrs, timeout=20, follow_redirects=True)
+            fb = httpx.get("https://gutenberg.org", params={"query": f"{TOPICS[sub]} l.en"}, headers=hdrs, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}, timeout=20, follow_redirects=True)
             if fb.status_code == 200:
                 import re
                 ids = list(dict.fromkeys(re.findall(r"/ebooks/(\d+)", fb.text)))[(page - 1) * 10 : page * 10]

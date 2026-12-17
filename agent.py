@@ -30,9 +30,10 @@ def make_router(db, one, many, ai, admin, user, fail, limit, E):
     def discover(c, want=2):
         subs = list(TOPICS); i = int(getst(c, "cursor", "0")); sub = subs[i % len(subs)]; page = int(getst(c, "page_" + sub, "1"))
         setst(c, "cursor", i + 1); added = 0
-        resp = httpx.get("https://gutendex.com/books", params={"topic": TOPICS[sub], "copyright": "false", "languages": "en", "sort": "popular", "page": page}, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Accept": "application/json"}, timeout=35, follow_redirects=True)
+        resp = httpx.get("https://openlibrary.org" + TOPICS[sub].lower().replace(" ", "_") + ".json", params={"limit": 12, "offset": (page - 1) * 12}, headers={"User-Agent": "PeoplesLibrary/1.0"}, timeout=15, follow_redirects=True)
         if resp.status_code != 404: resp.raise_for_status()
-        for b in (resp.json().get("results", []) if resp.status_code == 200 else []):
+        books = [{"id": int(w["ia"][0].split("_")[-1]), "title": w.get("title", "Untitled"), "authors": [{"name": a.get("name", "Unknown")} for a in w.get("authors", [])], "copyright": False, "formats": {"text/plain; charset=utf-8": f"https://gutenberg.org{int(w['ia'][0].split('_')[-1])}/pg{int(w['ia'][0].split('_')[-1])}.txt"}} for w in (resp.json().get("works", []) if resp.status_code == 200 else []) if w.get("ia") and w["ia"][0].split("_")[-1].isdigit()]
+        for b in books:
             fm = b.get("formats", {})
             url = next((v for k, v in fm.items() if k.startswith("text/plain")), None)
             sid = f"pg:{b['id']}"

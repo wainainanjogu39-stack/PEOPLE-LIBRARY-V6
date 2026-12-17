@@ -30,10 +30,9 @@ def make_router(db, one, many, ai, admin, user, fail, limit, E):
     def discover(c, want=2):
         subs = list(TOPICS); i = int(getst(c, "cursor", "0")); sub = subs[i % len(subs)]; page = int(getst(c, "page_" + sub, "1"))
         setst(c, "cursor", i + 1); added = 0
-        resp = httpx.get("https://www.gutenberg.org/ebooks/search/", params={"query": TOPICS[sub] + " l.en", "start_index": (page - 1) * 25 + 1}, headers={"User-Agent": "Mozilla/5.0"}, timeout=20, follow_redirects=True)
+        resp = httpx.get("https://gutendex.com/books", params={"topic": TOPICS[sub], "copyright": "false", "languages": "en", "sort": "popular", "page": page}, timeout=20, follow_redirects=True)
         if resp.status_code != 404: resp.raise_for_status()
         for b in (resp.json().get("results", []) if resp.status_code == 200 else []):
-        for b in books:
             fm = b.get("formats", {})
             url = next((v for k, v in fm.items() if k.startswith("text/plain")), None)
             sid = f"pg:{b['id']}"

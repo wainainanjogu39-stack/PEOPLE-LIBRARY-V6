@@ -30,9 +30,10 @@ def make_router(db, one, many, ai, admin, user, fail, limit, E):
     def discover(c, want=2):
         subs = list(TOPICS); i = int(getst(c, "cursor", "0")); sub = subs[i % len(subs)]; page = int(getst(c, "page_" + sub, "1"))
         setst(c, "cursor", i + 1); added = 0
-        resp = httpx.get("https://gutendex.com/books", params={"topic": TOPICS[sub], "copyright": "false", "languages": "en", "sort": "popular", "page": page}, timeout=20, follow_redirects=True)
+        resp = httpx.get("https://www.gutenberg.org/ebooks/search/", params={"query": TOPICS[sub] + " l.en", "start_index": (page - 1) * 25 + 1}, headers={"User-Agent": "Mozilla/5.0"}, timeout=20, follow_redirects=True)
         if resp.status_code != 404: resp.raise_for_status()
-        for b in (resp.json().get("results", []) if resp.status_code == 200 else []):
+        books = [{"id": int(m.group(1)), "title": re.sub(r"<.*?>", "", m.group(2)).strip() or f"Book #{m.group(1)}", "authors": [], "copyright": False, "formats": {"text/plain; charset=utf-8": f"https://www.gutenberg.org/cache/epub/{m.group(1)}/pg{m.group(1)}.txt"}} for m in (re.finditer(r'href="/ebooks/(\d+)".*?class="title">(.*?)</span>', resp.text, re.S) if resp.status_code == 200 else [])]
+        for b in books:
             fm = b.get("formats", {})
             url = next((v for k, v in fm.items() if k.startswith("text/plain")), None)
             sid = f"pg:{b['id']}"
@@ -55,7 +56,7 @@ def make_router(db, one, many, ai, admin, user, fail, limit, E):
         if len(t) < 3000: raise ValueError("text too short")
         c.execute("update resources set body=%s where id=%s", (t, res["id"]))
         c.execute("delete from chunks where rid=%s", (res["id"],))
-        c.executemany("insert into chunks(rid,n,body) values(%s,%s,%s)", [(res["id"], n, t[i:i + 1500]) for n, i in enumerate(range(0, len(t), 1500))])
+        c.cursor().executemany("insert into chunks(rid,n,body) values(%s,%s,%s)", [(res["id"], n, t[i:i + 1500]) for n, i in enumerate(range(0, len(t), 1500))])
         for p in range(min(3, (len(t) + 19999) // 20000)): c.execute("insert into jobs(kind,rid,part) values('generate',%s,%s)", (res["id"], p))
         log(c, f"Ingested '{res['title']}' ({len(t)//1000}k chars).")
 

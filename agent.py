@@ -55,7 +55,7 @@ def make_router(db, one, many, ai, admin, user, fail, limit, E):
         if len(t) < 3000: raise ValueError("text too short")
         c.execute("update resources set body=%s where id=%s", (t, res["id"]))
         c.execute("delete from chunks where rid=%s", (res["id"],))
-        c.executemany("insert into chunks(rid,n,body) values(%s,%s,%s)", [(res["id"], n, t[i:i + 1500]) for n, i in enumerate(range(0, len(t), 1500))])
+        c.cursor().executemany("insert into chunks(rid,n,body) values(%s,%s,%s)", [(res["id"], n, t[i:i + 1500]) for n, i in enumerate(range(0, len(t), 1500))])
         for p in range(min(3, (len(t) + 19999) // 20000)): c.execute("insert into jobs(kind,rid,part) values('generate',%s,%s)", (res["id"], p))
         log(c, f"Ingested '{res['title']}' ({len(t)//1000}k chars).")
 

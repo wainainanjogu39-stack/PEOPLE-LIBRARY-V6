@@ -26,25 +26,24 @@ def make_router(db, one, many, ai, admin, user, fail, limit, E):
         x = one(c, "select v from agent_state where k=%s", k); return x["v"] if x else d
     def setst(c, k, v): c.execute("insert into agent_state values(%s,%s) on conflict(k) do update set v=excluded.v", (k, str(v)))
 
-        # 1. DISCOVER + RIGHTS GATE
+    # 1. DISCOVER + RIGHTS GATE
     def discover(c, want=2):
         subs = list(TOPICS); i = int(getst(c, "cursor", "0")); sub = subs[i % len(subs)]; page = int(getst(c, "page_" + sub, "1"))
         setst(c, "cursor", i + 1); added = 0
-        hdrs = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "Accept": "application/json"}
-        resp = httpx.get("https://gutendex.com/books", params={"topic": TOPICS[sub], "copyright": "false", "languages": "en", "sort": "popular", "page": page}, headers=hdrs, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}, timeout=20, follow_redirects=True)
-        books = []
-        if resp.status_code == 200:
-            books = resp.json().get("results", [])
-        elif resp.status_code == 403:
-            fb = httpx.get("https://gutenberg.org", params={"query": f"{TOPICS[sub]} l.en"}, headers=hdrs, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}, timeout=20, follow_redirects=True)
-            if fb.status_code == 200:
-                import re
-                ids = list(dict.fromkeys(re.findall(r"/ebooks/(\d+)", fb.text)))[(page - 1) * 10 : page * 10]
-                for gid in ids:
-                    books.append({"id": int(gid), "title": f"Gutenberg #{gid}", "authors": [], "languages": ["en"], "copyright": False, "formats": {"text/plain; charset=utf-8": f"https://gutenberg.org{gid}/pg{gid}.txt"}})
-        elif resp.status_code != 404:
-            resp.raise_for_status()
-        for b in books:
+        resp = httpx.get("https://gutendex.com/books", params={"topic": TOPICS[sub], "copyright": "false", "languages": "en", "sort": "popular", "page": page}, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}, timeout=20, follow_redirects=True)
+        if resp.status_code != 404: resp.raise_for_status()
+        for b in (resp.json().get("results", []) if resp.status_code == 200 else []):
+            fm = b.get("formats", {})
+            url = next((v for k, v in fm.items() if k.startswith("text/plain")), None)
+            sid = f"pg:{b['id']}"
+            if b.get("copyright") is not False or not url or one(c, "select 1 from resources where source_id=%s", sid): continue   # rights gate
+            rid = one(c, "insert into resources(title,author,subject,url,licence,source_id,text_url) values(%s,%s,%s,%s,%s,%s,%s) returning id",
+                      b["title"][:200], "; ".join(a["name"] for a in b.get("authors", []))[:200], sub, f"https://www.gutenberg.org/ebooks/{b['id']}",
+                      "Public domain (Project Gutenberg, US)", sid, url)["id"]
+            c.execute("insert into jobs(kind,rid) values('ingest',%s)", (rid,)); added += 1
+            if added >= want: break
+        if added < want: setst(c, "page_" + sub, 1 if resp.status_code == 404 else page + 1)
+        log(c, f"Discovered {added} new {sub} book(s)."); return added
 
     # 2. ACQUIRE + EXTRACT + NORMALISE + INDEX
     def ingest(c, j):

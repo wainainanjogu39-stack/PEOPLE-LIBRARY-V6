@@ -30,9 +30,9 @@ def make_router(db, one, many, ai, admin, user, fail, limit, E):
     def discover(c, want=2):
         subs = list(TOPICS); i = int(getst(c, "cursor", "0")); sub = subs[i % len(subs)]; page = int(getst(c, "page_" + sub, "1"))
         setst(c, "cursor", i + 1); added = 0
-        resp = httpx.get("https://openlibrary.org/search.json", params={"subject": TOPICS[sub], "q": "has_fulltext:true", "fields": "title,author_name,id_project_gutenberg", "limit": 15, "page": page}, headers={"User-Agent": "PeoplesLibrary/1.0"}, timeout=15, follow_redirects=True)
+        resp = httpx.get("https://www.gutenberg.org/ebooks/search/", params={"query": TOPICS[sub] + " l.en", "start_index": (page - 1) * 25 + 1}, headers={"User-Agent": "Mozilla/5.0"}, timeout=20, follow_redirects=True)
         if resp.status_code != 404: resp.raise_for_status()
-        books = [{"id": int(d["id_project_gutenberg"][0]), "title": d.get("title", "Untitled"), "authors": [{"name": a} for a in d.get("author_name", [])], "copyright": False, "formats": {"text/plain; charset=utf-8": f"https://www.gutenberg.org/cache/epub/{int(d['id_project_gutenberg'][0])}/pg{int(d['id_project_gutenberg'][0])}.txt"}} for d in (resp.json().get("docs", []) if resp.status_code == 200 else []) if d.get("id_project_gutenberg") and str(d["id_project_gutenberg"][0]).isdigit()]
+        for b in (resp.json().get("results", []) if resp.status_code == 200 else []):
         for b in books:
             fm = b.get("formats", {})
             url = next((v for k, v in fm.items() if k.startswith("text/plain")), None)
